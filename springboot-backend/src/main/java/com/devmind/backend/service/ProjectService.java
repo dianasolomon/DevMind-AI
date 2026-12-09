@@ -8,6 +8,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -80,8 +82,15 @@ public class ProjectService {
         project = projectRepository.save(project);
         log.info("Project {} saved with {} files", projectId, fileCount);
 
-        // Step 3: Trigger async indexing
-        triggerIndexingAsync(project.getId(), projectId, extractedPath);
+        // Step 3: Trigger async indexing, but only once the project row is committed.
+        // Otherwise the indexing thread may not find the row and the status is lost.
+        Long dbId = project.getId();
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                triggerIndexingAsync(dbId, projectId, extractedPath);
+            }
+        });
 
         return toDTO(project);
     }
@@ -96,9 +105,11 @@ public class ProjectService {
                 fastApiClient.triggerIndexing(projectId, extractedPath);
                 updateStatus(dbId, "READY", null);
                 log.info("Project {} successfully indexed", projectId);
-            } catch (FastApiClient.FastApiException e) {
+            } catch (Exception e) {
                 log.error("Indexing failed for project {}: {}", projectId, e.getMessage());
-                updateStatus(dbId, "FAILED", e.getMessage());
+                String message = String.valueOf(e.getMessage());
+                // errorMessage column holds 1024 characters
+                updateStatus(dbId, "FAILED", message.substring(0, Math.min(message.length(), 1000)));
             }
         });
     }
@@ -130,6 +141,11 @@ public class ProjectService {
         Project project = findOrThrow(projectId);
         zipExtractorService.deleteProjectDirectory(project.getUploadPath());
         projectRepository.delete(project);
+        try {
+            fastApiClient.deleteIndex(projectId);
+        } catch (FastApiClient.FastApiException e) {
+            log.warn("Project {} deleted, but its graph and vectors remain: {}", projectId, e.getMessage());
+        }
         log.info("Deleted project {}", projectId);
     }
 

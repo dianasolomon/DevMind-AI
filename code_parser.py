@@ -36,7 +36,7 @@ LANGUAGES = {
 # Directories that usually contain generated files, dependencies, or build output.
 IGNORED_DIRS = {
     ".git", ".idea", ".vscode", "__pycache__", ".venv", "venv",
-    "node_modules", "target", "build", "dist", ".next",
+    "node_modules", "__MACOSX", "target", "build", "dist", ".next",
 }
 
 # Avoid trying to parse very large files in a short prototype.

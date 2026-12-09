@@ -10,6 +10,7 @@ import {
   Terminal, 
   Cpu, 
   Server,
+  Workflow,
   ExternalLink,
   ShieldAlert
 } from 'lucide-react';
@@ -54,6 +55,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'AI Assistant',
       icon: MessageSquareCode,
       badge: 'Q&A',
+    },
+    {
+      id: 'impact' as ViewMode,
+      label: 'Impact Analysis',
+      icon: Workflow,
+      badge: null,
     },
     {
       id: 'settings' as ViewMode,
