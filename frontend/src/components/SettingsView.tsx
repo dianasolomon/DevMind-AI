@@ -93,14 +93,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Input & Save */}
         <div className="space-y-2">
           <label className="text-xs font-medium text-slate-300">
-            API Base URL (FastAPI / Express Backend)
+            API Base URL (Spring Boot Backend)
           </label>
           <div className="flex flex-col sm:flex-row gap-2">
             <input
               type="text"
               value={customUrl}
               onChange={(e) => setCustomUrl(e.target.value)}
-              placeholder="http://localhost:8000"
+              placeholder="http://localhost:8080"
               className="flex-1 px-3 py-2 rounded-lg bg-slate-900 border border-slate-800 font-mono text-xs text-white placeholder-slate-400 focus:outline-none focus:border-violet-500/80"
             />
             <div className="flex gap-2">

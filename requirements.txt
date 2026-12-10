@@ -2,9 +2,8 @@
 fastapi==0.115.0
 uvicorn[standard]==0.30.6
 
-# LangChain ecosystem
-langchain==0.3.1
-langchain-community==0.3.1
+# LLM calls (llm.py). The full langchain package is not needed, and 0.3.1 does not
+# install on Python 3.13+
 langchain-openai==0.2.1
 
 # Embeddings
@@ -18,3 +17,13 @@ python-dotenv==1.0.1
 
 # HTTP client (needed by LangChain for LLM calls)
 httpx==0.27.2
+
+# Code parsing. Keep this pinned: code_parser.py does not work with 1.x / 2.x
+tree-sitter-language-pack==0.13.0
+
+# Code graph storage (SQLite by default, PostgreSQL optional)
+sqlalchemy>=2.0.31,<3
+psycopg[binary]>=3.2
+
+# Tests
+pytest>=8

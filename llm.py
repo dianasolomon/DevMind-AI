@@ -45,7 +45,7 @@ def _get_chat_model() -> ChatOpenAI:
     Raises LLMConfigError if the API key is missing or set to placeholder.
     """
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
-    if not api_key or api_key == "your-key-here":
+    if not api_key or api_key in {"your-key-here", "your-api-key-here"}:
         raise LLMConfigError(
             "OPENAI_API_KEY is not configured or still set to the placeholder value. "
             "Please configure a valid API key in .env."
@@ -58,6 +58,8 @@ def _get_chat_model() -> ChatOpenAI:
         "model": model_name,
         "api_key": api_key,
         "temperature": 0.0,
+        "timeout": 60,
+        "max_retries": 1,
     }
     if base_url:
         kwargs["base_url"] = base_url
@@ -111,6 +113,15 @@ def _extract_text_content(content: object) -> str:
     return str(content) if content is not None else ""
 
 
+def is_configured() -> bool:
+    """Whether an LLM API key has been set."""
+    try:
+        _get_chat_model()
+        return True
+    except LLMConfigError:
+        return False
+
+
 def generate_answer(question: str, chunks: list[dict]) -> str:
     """
     Generate an answer to the question using the retrieved code chunks.
@@ -127,7 +138,6 @@ def generate_answer(question: str, chunks: list[dict]) -> str:
     str
         The LLM's generated response.
     """
-    llm = _get_chat_model()
     context_text = _format_context(chunks)
 
     user_message = (
@@ -136,8 +146,14 @@ def generate_answer(question: str, chunks: list[dict]) -> str:
         f"Answer:"
     )
 
+    return complete(SYSTEM_PROMPT, user_message)
+
+
+def complete(system_prompt: str, user_message: str) -> str:
+    """Send one system + user message to the configured LLM and return its text."""
+    llm = _get_chat_model()
     messages = [
-        SystemMessage(content=SYSTEM_PROMPT),
+        SystemMessage(content=system_prompt),
         HumanMessage(content=user_message),
     ]
 

@@ -7,6 +7,7 @@ import { StatsGrid } from '@/components/StatsGrid';
 import { UploadZone } from '@/components/UploadZone';
 import { FileExplorer } from '@/components/FileExplorer';
 import { AIChat } from '@/components/AIChat';
+import { ImpactView } from '@/components/ImpactView';
 import { RecentProjects } from '@/components/RecentProjects';
 import { SettingsView } from '@/components/SettingsView';
 import { apiService } from '@/services/api';
@@ -255,6 +256,13 @@ export default function Home() {
                 }}
                 initialQuery={chatInitialQuery}
               />
+            </div>
+          )}
+
+          {/* VIEW: CHANGE IMPACT ANALYSIS */}
+          {currentView === 'impact' && (
+            <div className="max-w-7xl mx-auto">
+              <ImpactView activeProjectId={activeProject?.id ?? null} />
             </div>
           )}
 

@@ -1,4 +1,12 @@
-import { BackendHealth, ChatMessage, FileNode, ProjectStats, ProjectSummary } from '@/types';
+import {
+  BackendHealth,
+  BackendProject,
+  CodeEntity,
+  FileNode,
+  ImpactResponse,
+  ProjectStats,
+  ProjectSummary,
+} from '@/types';
 
 /**
  * DevMind AI - API Service Layer
@@ -15,7 +23,7 @@ const getApiBaseUrl = (): string => {
     const customUrl = localStorage.getItem('devmind_custom_api_url');
     if (customUrl) return customUrl.replace(/\/$/, '');
   }
-  return (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8000').replace(/\/$/, '');
+  return (process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
 };
 
 export class ApiServiceError extends Error {
@@ -28,6 +36,26 @@ export class ApiServiceError extends Error {
     this.statusCode = statusCode;
     this.isNetworkError = isNetworkError;
   }
+}
+
+/** Calls the backend and returns its JSON, or throws an ApiServiceError with its message. */
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${getApiBaseUrl()}${path}`;
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    });
+  } catch {
+    throw new ApiServiceError(`Cannot reach the backend at ${getApiBaseUrl()}.`, undefined, true);
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const message = [body.error, body.detail ?? body.details].filter(Boolean).join(': ');
+    throw new ApiServiceError(message || `Backend returned status ${response.status}`, response.status);
+  }
+  return response.json();
 }
 
 export const apiService = {
@@ -54,13 +82,13 @@ export const apiService = {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-      const response = await fetch(`${baseUrl}/health`, {
+      const response = await fetch(`${baseUrl}/api/health`, {
         method: 'GET',
         signal: controller.signal,
         headers: { Accept: 'application/json' },
       }).catch(async () => {
-        // Fallback to checking root or /api/health
-        return await fetch(`${baseUrl}/api/health`, {
+        // Fallback for a backend that serves /health at the root
+        return await fetch(`${baseUrl}/health`, {
           method: 'GET',
           signal: controller.signal,
         });
@@ -187,9 +215,7 @@ export const apiService = {
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          projectId,
-          message,
-          timestamp: new Date().toISOString(),
+          question: message,
         }),
       });
 
@@ -221,6 +247,28 @@ export const apiService = {
         true
       );
     }
+  },
+
+  /** All uploaded projects with their indexing status. Endpoint: GET /api/projects */
+  listProjects(): Promise<BackendProject[]> {
+    return requestJson('/api/projects');
+  },
+
+  /** Find functions and classes by name. Endpoint: GET /api/projects/{projectId}/entities */
+  searchEntities(projectId: string, query: string): Promise<CodeEntity[]> {
+    return requestJson(`/api/projects/${projectId}/entities?q=${encodeURIComponent(query)}`);
+  },
+
+  /** What could be affected by a change. Endpoint: POST /api/projects/{projectId}/impact */
+  analyzeImpact(
+    projectId: string,
+    target: { entityId: string } | { question: string },
+    maxDepth: number
+  ): Promise<ImpactResponse> {
+    return requestJson(`/api/projects/${projectId}/impact`, {
+      method: 'POST',
+      body: JSON.stringify({ ...target, maxDepth }),
+    });
   },
 
   /**

@@ -41,6 +41,8 @@ export const Header: React.FC<HeaderProps> = ({
         return { title: 'Codebase File Explorer', subtitle: 'Hierarchical file tree navigation with code inspection' };
       case 'chat':
         return { title: 'AI Codebase Assistant', subtitle: 'Ask architectural questions and query codebase logic' };
+      case 'impact':
+        return { title: 'Change Impact Analysis', subtitle: 'See what could be affected before you modify a function' };
       case 'settings':
         return { title: 'System & API Settings', subtitle: 'Configure backend endpoints and environment connectivity' };
       default:

@@ -44,6 +44,8 @@ Open **http://localhost:8080/h2-console**
 | DELETE | `/api/projects/{id}` | Delete project |
 | POST | `/api/projects/{id}/chat` | Ask AI about the project |
 | GET | `/api/projects/{id}/files` | List project files |
+| GET | `/api/projects/{id}/entities?q=` | Search functions and classes by name |
+| POST | `/api/projects/{id}/impact` | What could be affected by changing a function |
 
 ## Upload a Project (example)
 ```bash

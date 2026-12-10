@@ -1,4 +1,4 @@
-export type ViewMode = 'dashboard' | 'projects' | 'explorer' | 'chat' | 'settings';
+export type ViewMode = 'dashboard' | 'projects' | 'explorer' | 'chat' | 'impact' | 'settings';
 
 export interface FileNode {
   id: string;
@@ -59,3 +59,89 @@ export interface BackendHealth {
   checkedAt?: string;
   message?: string;
 }
+
+/** A project as returned by Spring Boot. */
+export interface BackendProject {
+  projectId: string;
+  name: string;
+  status: 'UPLOADED' | 'INDEXING' | 'READY' | 'FAILED';
+  errorMessage: string | null;
+}
+
+// Change impact analysis. Field names match impact_analyzer.py.
+
+export interface CodeEntity {
+  id: string;
+  kind: 'file' | 'class' | 'function' | 'method';
+  name: string;
+  qualified_name: string;
+  class_name: string | null;
+  file_path: string;
+  language: string;
+  start_line: number;
+  end_line: number;
+  signature: string;
+  is_test: boolean;
+}
+
+export type ImpactLevel = 'HIGH' | 'MEDIUM' | 'LOW';
+
+/** One dependency on the way from an affected entity back to the changed code. */
+export interface ImpactStep {
+  from: string;
+  from_id: string;
+  to: string;
+  to_id: string;
+  kind: string;
+  file_path: string;
+  lines: number[];
+  reason: string;
+  confidence: number;
+}
+
+export interface AffectedEntity extends CodeEntity {
+  rank: number;
+  relation: 'direct' | 'indirect';
+  hops: number;
+  confidence: number;
+  score: number;
+  level: ImpactLevel;
+  dependents: number;
+  reason: string;
+  path: ImpactStep[];
+  usages: { line: number; text: string }[];
+}
+
+export interface AffectedFile {
+  file_path: string;
+  score: number;
+  level: ImpactLevel;
+  direct: number;
+  indirect: number;
+  is_test: boolean;
+  note: string | null;
+}
+
+export interface ImpactResult {
+  status: 'ok';
+  target: CodeEntity & { code: string };
+  affected: AffectedEntity[];
+  affected_files: AffectedFile[];
+  summary: {
+    direct: number;
+    indirect: number;
+    files: number;
+    tests: number;
+    max_depth: number;
+    truncated: boolean;
+  };
+  assumption: string | null;
+  explanation: string;
+  explanation_source: 'llm' | 'rules';
+  explanation_note: string | null;
+  disclaimer: string;
+}
+
+export type ImpactResponse =
+  | ImpactResult
+  | { status: 'ambiguous' | 'not_found'; candidates: CodeEntity[]; message: string };

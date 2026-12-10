@@ -12,7 +12,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Map;
 
 /**
@@ -70,13 +69,13 @@ public class ChatController {
         }
 
         try {
-            String answer = fastApiClient.askQuestion(projectId, request.getQuestion());
+            FastApiClient.Answer answer = fastApiClient.askQuestion(projectId, request.getQuestion());
 
             ChatResponse response = ChatResponse.builder()
                     .projectId(projectId)
                     .question(request.getQuestion())
-                    .answer(answer)
-                    .sources(List.of())
+                    .answer(answer.text())
+                    .sources(answer.sources())
                     .build();
 
             return ResponseEntity.ok(response);

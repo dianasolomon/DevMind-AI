@@ -14,6 +14,10 @@ from dotenv import load_dotenv
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
     Distance,
+    FieldCondition,
+    Filter,
+    FilterSelector,
+    MatchValue,
     PointStruct,
     VectorParams,
     PayloadSchemaType,
@@ -110,6 +114,13 @@ def index_project(project_id: str, chunks_path: str) -> int:
         return 0
 
     print(f"[indexer] {len(chunks)} chunk(s) matched project_id='{project_id}'")
+    return index_chunks(chunks)
+
+
+def index_chunks(chunks: list[dict]) -> int:
+    """Embed already-parsed chunks and upsert them into Qdrant."""
+    if not chunks:
+        return 0
 
     # 2. Build the text-to-embed for each chunk
     texts = [_build_embed_text(c) for c in chunks]
@@ -157,3 +168,17 @@ def index_project(project_id: str, chunks_path: str) -> int:
     )
 
     return len(points)
+
+
+def delete_project(project_id: str) -> None:
+    """Remove all vectors of a project."""
+    client = get_client()
+    collection_name = get_collection_name()
+    if collection_name not in [c.name for c in client.get_collections().collections]:
+        return
+    client.delete(
+        collection_name=collection_name,
+        points_selector=FilterSelector(filter=Filter(
+            must=[FieldCondition(key="project_id", match=MatchValue(value=project_id))]
+        )),
+    )
