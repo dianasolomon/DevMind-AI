@@ -1,4 +1,4 @@
-export type ViewMode = 'dashboard' | 'projects' | 'explorer' | 'chat' | 'impact' | 'settings';
+export type ViewMode = 'dashboard' | 'projects' | 'explorer' | 'chat' | 'impact' | 'graph' | 'settings';
 
 export interface FileNode {
   id: string;
@@ -34,6 +34,15 @@ export interface ProjectStats {
   storageUsed: string;
 }
 
+/** A cited source, opened in File Explorer with its lines highlighted. */
+export interface SourceFocus {
+  path: string;
+  startLine: number;
+  endLine: number;
+  /** Changes on every click, so clicking the same source again re-opens it. */
+  nonce: number;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -60,12 +69,23 @@ export interface BackendHealth {
   message?: string;
 }
 
+/** One file or folder from GET /api/projects/{id}/files. */
+export interface BackendFileEntry {
+  path: string;
+  name: string;
+  extension: string;
+  sizeBytes: number;
+  directory: boolean;
+}
+
 /** A project as returned by Spring Boot. */
 export interface BackendProject {
   projectId: string;
   name: string;
   status: 'UPLOADED' | 'INDEXING' | 'READY' | 'FAILED';
   errorMessage: string | null;
+  fileCount?: number;
+  createdAt?: string;
 }
 
 // Change impact analysis. Field names match impact_analyzer.py.
@@ -82,6 +102,27 @@ export interface CodeEntity {
   end_line: number;
   signature: string;
   is_test: boolean;
+}
+
+export type EdgeKind = 'CALLS' | 'REFERENCES' | 'INSTANTIATES' | 'INHERITS' | 'OVERRIDES' | 'IMPORTS';
+
+/** One node of the whole-project graph (GET /api/projects/{id}/graph). */
+export interface GraphNode extends CodeEntity {
+  parent_id: string | null;
+}
+
+/** "source depends on target", with the source lines that prove it. */
+export interface GraphEdge {
+  source_id: string;
+  target_id: string;
+  kind: EdgeKind;
+  confidence: number;
+  lines: number[];
+}
+
+export interface ProjectGraph {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
 }
 
 export type ImpactLevel = 'HIGH' | 'MEDIUM' | 'LOW';

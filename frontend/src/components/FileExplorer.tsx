@@ -20,18 +20,48 @@ import {
   FolderTree,
   ExternalLink,
   Code,
-  X
+  X,
+  Network,
 } from 'lucide-react';
-import { FileNode, ProjectSummary } from '@/types';
+import { FileNode, ProjectSummary, SourceFocus } from '@/types';
+import { apiService } from '@/services/api';
 
 interface FileExplorerProps {
   project: ProjectSummary | null;
   fileTree: FileNode | null;
   isDemoData: boolean;
   onAskAboutFile: (filePath: string, snippet?: string) => void;
+  /** Opens AI Assistant for the whole project. */
+  onAskAboutProject?: () => void;
+  /** Opens the Dependency Graph page for this project. */
+  onViewGraph?: () => void;
   onLoadDemoProject: () => void;
   resetSignal?: number;
+  /** A chat source to open on mount, with its lines highlighted. */
+  focus?: SourceFocus | null;
 }
+
+/** Finds a file by path, tolerating a leading "./" or a different root folder. */
+const findFile = (node: FileNode | null, path: string): FileNode | null => {
+  if (!node) return null;
+  const want = path.replace(/^\.\//, '');
+  if (node.type === 'file' && (node.path === want || node.path.endsWith('/' + want) || want.endsWith('/' + node.path))) {
+    return node;
+  }
+  for (const child of node.children || []) {
+    const hit = findFile(child, path);
+    if (hit) return hit;
+  }
+  return null;
+};
+
+/** "a/b/c.java" -> { "a": true, "a/b": true } so the tree opens down to the file. */
+const ancestorsOf = (path: string): Record<string, boolean> => {
+  const parts = path.split('/');
+  const open: Record<string, boolean> = {};
+  for (let i = 1; i < parts.length; i++) open[parts.slice(0, i).join('/')] = true;
+  return open;
+};
 
 /**
  * Recursively filters the file tree by query while preserving parent directories.
@@ -87,28 +117,36 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   fileTree,
   isDemoData,
   onAskAboutFile,
+  onAskAboutProject,
+  onViewGraph,
   onLoadDemoProject,
   resetSignal,
+  focus,
 }) => {
-  const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({
+  // The explorer is re-mounted for each chat source click, so the focused file is
+  // set up in the initial state instead of in an effect.
+  const [focusedFile] = useState<FileNode | null>(() => (focus ? findFile(fileTree, focus.path) : null));
+  const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>(() => ({
     root: true,
     src: true,
     'src/controllers': true,
     'src/services': true,
-  });
+    ...(focusedFile ? ancestorsOf(focusedFile.path) : {}),
+  }));
   const [searchExpandedNodes, setSearchExpandedNodes] = useState<Record<string, boolean>>({});
-  const [selectedFile, setSelectedFile] = useState<FileNode | null>(null);
+  const [selectedFile, setSelectedFile] = useState<FileNode | null>(focusedFile);
   const [searchQuery, setSearchQuery] = useState('');
   const [copied, setCopied] = useState(false);
 
   // Clear selected file and search state when tree is cleared or reset signal fires
+  // (Skipped when opened from a chat source: that mount must keep the cited file open.)
   useEffect(() => {
-    if (!fileTree || resetSignal) {
+    if (!fileTree || (resetSignal && !focus)) {
       setSelectedFile(null);
       setSearchQuery('');
       setSearchExpandedNodes({});
     }
-  }, [fileTree, resetSignal]);
+  }, [fileTree, resetSignal]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Reset search-specific expansion overrides whenever search query changes
   useEffect(() => {
@@ -123,9 +161,9 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
 
   // Compute total or matching files count
   const matchingFileCount = useMemo(() => {
-    if (!searchQuery.trim()) return project?.fileCount || 28;
+    if (!searchQuery.trim()) return countFiles(fileTree);
     return countFiles(filteredTree);
-  }, [filteredTree, searchQuery, project?.fileCount]);
+  }, [filteredTree, searchQuery, fileTree]);
 
   // Determine if a node is currently expanded
   const isNodeExpanded = (nodeId: string): boolean => {
@@ -151,6 +189,58 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       }));
     }
   };
+
+  // Real uploads: fetch the file's text from the backend the first time it is opened
+  const needsFetch = Boolean(focusedFile && !isDemoData && project && focusedFile.content === undefined);
+  const [loadingPath, setLoadingPath] = useState<string | null>(needsFetch ? focusedFile!.path : null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [contentCache, setContentCache] = useState<Record<string, string>>({});
+  const openFile = async (node: FileNode) => {
+    const cached = contentCache[`${project?.id}:${node.path}`];
+    setSelectedFile(cached !== undefined ? { ...node, content: cached } : node);
+    setPreviewError(null);
+    if (isDemoData || !project || node.content !== undefined || cached !== undefined) return;
+    setLoadingPath(node.path);
+    try {
+      const { content } = await apiService.getFileContent(project.id, node.path);
+      setContentCache((prev) => ({ ...prev, [`${project.id}:${node.path}`]: content }));
+      setSelectedFile((current) => (current?.id === node.id ? { ...node, content } : current));
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : 'Could not load this file');
+    } finally {
+      setLoadingPath((current) => (current === node.path ? null : current));
+    }
+  };
+
+  // Load the code of a file opened from a chat source.
+  useEffect(() => {
+    if (!needsFetch || !focusedFile || !project) return;
+    let cancelled = false;
+    apiService
+      .getFileContent(project.id, focusedFile.path)
+      .then(({ content }) => {
+        if (cancelled) return;
+        setContentCache((prev) => ({ ...prev, [`${project.id}:${focusedFile.path}`]: content }));
+        setSelectedFile((current) => (current?.id === focusedFile.id ? { ...focusedFile, content } : current));
+      })
+      .catch((err) => !cancelled && setPreviewError(err instanceof Error ? err.message : 'Could not load this file'))
+      .finally(() => !cancelled && setLoadingPath(null));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the file this explorer was opened with
+  }, []);
+
+  // Lines cited by the chat, highlighted while that file is shown.
+  const highlight =
+    focus && focusedFile && selectedFile?.id === focusedFile.id && focus.startLine > 0
+      ? { start: focus.startLine, end: Math.max(focus.endLine, focus.startLine) }
+      : null;
+  const highlightStartRef = React.useRef<HTMLDivElement | null>(null);
+  const contentLoaded = selectedFile?.content !== undefined;
+  useEffect(() => {
+    if (highlight && contentLoaded) highlightStartRef.current?.scrollIntoView({ block: 'center' });
+  }, [highlight?.start, contentLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Helper for matching file icons
   const getFileIcon = (fileName: string) => {
@@ -192,7 +282,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
             if (isFolder) {
               toggleNode(node.id);
             } else {
-              setSelectedFile(node);
+              openFile(node);
             }
           }}
           style={{ paddingLeft: `${Math.max(depth * 14 + 10, 10)}px` }}
@@ -298,9 +388,31 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
                 <span>Explorer Tree</span>
               </span>
               <span className="text-[11px] font-mono text-slate-400">
-                {searchQuery.trim() ? `${matchingFileCount} match${matchingFileCount === 1 ? '' : 'es'}` : `${project?.fileCount || 28} files`}
+                {searchQuery.trim() ? `${matchingFileCount} match${matchingFileCount === 1 ? '' : 'es'}` : `${matchingFileCount} files`}
               </span>
             </div>
+
+            {onAskAboutProject && project && (
+              <button
+                type="button"
+                onClick={onAskAboutProject}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-600/20 hover:bg-violet-600/30 border border-violet-500/40 text-violet-200 hover:text-white"
+              >
+                <MessageSquareCode className="w-3.5 h-3.5 text-violet-400" />
+                <span>Ask AI about {project.name}</span>
+              </button>
+            )}
+
+            {onViewGraph && project && !isDemoData && (
+              <button
+                type="button"
+                onClick={onViewGraph}
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"
+              >
+                <Network className="w-3.5 h-3.5 text-violet-400" />
+                <span>View dependency graph</span>
+              </button>
+            )}
 
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
@@ -401,17 +513,30 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
               <div className="flex-1 p-4 overflow-x-auto overflow-y-auto max-h-[580px] bg-[#090d16] font-mono text-xs leading-relaxed text-slate-300">
                 <pre className="code-container">
                   {selectedFile.content ? (
-                    selectedFile.content.split('\n').map((line, idx) => (
-                      <div key={idx} className="flex hover:bg-slate-900/60 px-1 rounded">
+                    selectedFile.content.split('\n').map((line, idx) => {
+                      const lineNo = idx + 1;
+                      const isCited = highlight !== null && lineNo >= highlight.start && lineNo <= highlight.end;
+                      return (
+                      <div
+                        key={idx}
+                        ref={highlight && lineNo === highlight.start ? highlightStartRef : undefined}
+                        className={`flex px-1 rounded ${isCited ? 'bg-violet-500/20 border-l-2 border-violet-400' : 'hover:bg-slate-900/60'}`}
+                      >
                         <span className="w-9 text-slate-400 text-right pr-4 select-none shrink-0 text-[11px]">
                           {idx + 1}
                         </span>
                         <span className="whitespace-pre">{line}</span>
                       </div>
-                    ))
+                      );
+                    })
+                  ) : loadingPath === selectedFile.path ? (
+                    <div className="text-slate-400 py-8 text-center italic">Loading file…</div>
                   ) : (
                     <div className="text-slate-400 py-8 text-center italic">
-                      Binary or unparsed file content. Size: {selectedFile.size || 0} bytes.
+                      {previewError ??
+                        (selectedFile.content === ''
+                          ? 'This file is empty.'
+                          : `Binary or unparsed file content. Size: ${selectedFile.size || 0} bytes.`)}
                     </div>
                   )}
                 </pre>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertCircle, ChevronDown, ChevronRight, FileCode2, Loader2, Search, Workflow } from 'lucide-react';
 import { ImpactGraph } from '@/components/ImpactGraph';
+import MarkdownMessage from '@/components/MarkdownMessage';
 import { apiService } from '@/services/api';
 import { AffectedEntity, BackendProject, CodeEntity, ImpactLevel, ImpactResponse, ImpactResult } from '@/types';
 
@@ -313,7 +314,9 @@ const Result = ({ result }: { result: ImpactResult }) => {
             {result.explanation_source === 'llm' ? 'Written by AI, citations checked against the graph' : 'Generated from the graph by fixed rules'}
           </span>
         </div>
-        <p className="text-[13px] leading-relaxed text-slate-200 whitespace-pre-wrap break-words">{result.explanation}</p>
+        <div className="text-[13px] leading-relaxed text-slate-200 break-words">
+          <MarkdownMessage content={result.explanation} />
+        </div>
         {result.explanation_note && <p className="text-xs text-amber-300">{result.explanation_note}</p>}
         <p className="text-xs text-slate-400 border-t border-slate-800 pt-3">{result.disclaimer}</p>
       </div>

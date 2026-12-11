@@ -1,9 +1,11 @@
 import {
+  BackendFileEntry,
   BackendHealth,
   BackendProject,
   CodeEntity,
   FileNode,
   ImpactResponse,
+  ProjectGraph,
   ProjectStats,
   ProjectSummary,
 } from '@/types';
@@ -254,9 +256,31 @@ export const apiService = {
     return requestJson('/api/projects');
   },
 
+  /** Deletes a project with its files, vectors and graph. Endpoint: DELETE /api/projects/{projectId} */
+  async deleteProject(projectId: string): Promise<void> {
+    await requestJson(`/api/projects/${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+  },
+
+  /** Every file and folder of an uploaded project. Endpoint: GET /api/projects/{projectId}/files */
+  listFiles(projectId: string): Promise<{ files: BackendFileEntry[] }> {
+    return requestJson(`/api/projects/${encodeURIComponent(projectId)}/files`);
+  },
+
+  /** The text of one file. Endpoint: GET /api/projects/{projectId}/files/content?path=... */
+  getFileContent(projectId: string, path: string): Promise<{ path: string; content: string }> {
+    return requestJson(
+      `/api/projects/${encodeURIComponent(projectId)}/files/content?path=${encodeURIComponent(path)}`
+    );
+  },
+
   /** Find functions and classes by name. Endpoint: GET /api/projects/{projectId}/entities */
   searchEntities(projectId: string, query: string): Promise<CodeEntity[]> {
     return requestJson(`/api/projects/${projectId}/entities?q=${encodeURIComponent(query)}`);
+  },
+
+  /** The whole dependency graph. Endpoint: GET /api/projects/{projectId}/graph */
+  getProjectGraph(projectId: string): Promise<ProjectGraph> {
+    return requestJson(`/api/projects/${projectId}/graph`);
   },
 
   /** What could be affected by a change. Endpoint: POST /api/projects/{projectId}/impact */

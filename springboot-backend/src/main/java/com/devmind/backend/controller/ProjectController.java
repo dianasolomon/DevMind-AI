@@ -130,4 +130,23 @@ public class ProjectController {
                     .body(Map.of("error", e.getMessage()));
         }
     }
+
+    /**
+     * Returns the text of one file, for the frontend's code viewer.
+     * GET /api/projects/{projectId}/files/content?path=shop-demo/src/Main.java
+     */
+    @GetMapping("/{projectId}/files/content")
+    public ResponseEntity<?> fileContent(@PathVariable String projectId, @RequestParam String path) {
+        try {
+            String content = projectService.readProjectFile(projectId, path);
+            return ResponseEntity.ok(Map.of("path", path, "content", content));
+        } catch (ProjectService.ProjectNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", e.getMessage()));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        } catch (IOException e) {
+            log.warn("Could not read {} in project {}: {}", path, projectId, e.getMessage());
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "File could not be read"));
+        }
+    }
 }

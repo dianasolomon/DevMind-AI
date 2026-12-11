@@ -215,3 +215,15 @@ def count_dependents(project_id: str, ids: Iterable[str], kinds: Iterable[str]) 
         ).group_by(edges.c.target_id)):
             out[row["target_id"]] = row["n"]
     return out
+
+
+def project_graph(project_id: str) -> dict[str, list[dict[str, Any]]]:
+    """Every node (without its code) and every edge of a project, for drawing the whole graph."""
+    columns = [c for c in nodes.c if c.name not in ("project_id", "code")]
+    return {
+        "nodes": _rows(select(*columns).where(nodes.c.project_id == project_id)
+                       .order_by(nodes.c.file_path, nodes.c.start_line)),
+        "edges": _rows(select(edges.c.source_id, edges.c.target_id, edges.c.kind, edges.c.confidence, edges.c.lines)
+                       .where(edges.c.project_id == project_id)
+                       .order_by(edges.c.source_id, edges.c.target_id, edges.c.kind)),
+    }

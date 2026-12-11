@@ -38,9 +38,11 @@ export const Header: React.FC<HeaderProps> = ({
       case 'projects':
         return { title: 'Indexed Repositories', subtitle: 'Manage software codebases and vector indexes' };
       case 'explorer':
-        return { title: 'Codebase File Explorer', subtitle: 'Hierarchical file tree navigation with code inspection' };
+        return { title: 'Projects & Files', subtitle: 'Switch projects and browse their files and code' };
       case 'chat':
         return { title: 'AI Codebase Assistant', subtitle: 'Ask architectural questions and query codebase logic' };
+      case 'graph':
+        return { title: 'Dependency Graph', subtitle: 'How the files, classes and functions of a project depend on each other' };
       case 'impact':
         return { title: 'Change Impact Analysis', subtitle: 'See what could be affected before you modify a function' };
       case 'settings':

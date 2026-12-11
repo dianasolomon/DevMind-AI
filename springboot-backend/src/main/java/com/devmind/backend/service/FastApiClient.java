@@ -24,6 +24,7 @@ import java.util.function.Supplier;
  *   POST   /query                   – sends a question, gets an AI answer back
  *   POST   /impact                  – what could be affected by changing a function
  *   GET    /projects/{id}/entities  – searches functions and classes by name
+ *   GET    /projects/{id}/graph     – the whole dependency graph
  *   DELETE /projects/{id}           – removes a project's graph and vectors
  */
 @Service
@@ -82,6 +83,12 @@ public class FastApiClient {
     public Object searchEntities(String projectId, String query) {
         return call("/entities", () -> restTemplate.getForObject(
                 fastApiBaseUrl + "/projects/{id}/entities?q={q}", List.class, projectId, query));
+    }
+
+    /** The project's whole dependency graph: its nodes and edges. */
+    public Object getGraph(String projectId) {
+        return call("/graph", () -> restTemplate.getForObject(
+                fastApiBaseUrl + "/projects/{id}/graph", Map.class, projectId));
     }
 
     /**
