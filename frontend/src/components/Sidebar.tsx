@@ -11,6 +11,7 @@ import {
   Cpu, 
   Server,
   Workflow,
+  Network,
   ExternalLink,
   ShieldAlert
 } from 'lucide-react';
@@ -39,22 +40,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: null,
     },
     {
-      id: 'projects' as ViewMode,
-      label: 'My Projects',
+      id: 'explorer' as ViewMode,
+      label: 'Projects & Files',
       icon: FolderGit2,
       badge: projectCount.toString(),
-    },
-    {
-      id: 'explorer' as ViewMode,
-      label: 'File Explorer',
-      icon: Code2,
-      badge: 'Live',
     },
     {
       id: 'chat' as ViewMode,
       label: 'AI Assistant',
       icon: MessageSquareCode,
       badge: 'Q&A',
+    },
+    {
+      id: 'graph' as ViewMode,
+      label: 'Dependency Graph',
+      icon: Network,
+      badge: null,
     },
     {
       id: 'impact' as ViewMode,
@@ -103,7 +104,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <button
               key={item.id}
               onClick={() => onViewChange(item.id)}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-150 ${
+              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium ${
                 isActive
                   ? 'bg-violet-600/15 text-violet-300 border border-violet-500/30 shadow-sm'
                   : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'

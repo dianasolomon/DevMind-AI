@@ -25,3 +25,6 @@ target/
 ### uploads directory – never commit extracted user code ###
 uploads/
 !uploads/.gitkeep
+
+### local H2 database file (project list) ###
+data/

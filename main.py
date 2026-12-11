@@ -249,6 +249,13 @@ async def entities(project_id: str, q: str = "", limit: int = Query(default=50, 
     return [impact_analyzer.brief(e) for e in graph_store.search_entities(project_id, q, limit)]
 
 
+@app.get("/projects/{project_id}/graph")
+async def project_graph(project_id: str):
+    """The whole dependency graph: every file, class and function, and every edge between them."""
+    _require_graph(project_id)
+    return graph_store.project_graph(project_id)
+
+
 def _run_impact(project_id: str, question: str, guess: bool = True, **target) -> dict:
     return impact_analyzer.run(
         project_id, question=question, llm=complete if is_configured() else None,

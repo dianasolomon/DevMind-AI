@@ -7,21 +7,67 @@ import { StatsGrid } from '@/components/StatsGrid';
 import { UploadZone } from '@/components/UploadZone';
 import { FileExplorer } from '@/components/FileExplorer';
 import { AIChat } from '@/components/AIChat';
+import { ChatList } from '@/components/ChatList';
+import { ProjectSwitcher } from '@/components/ProjectSwitcher';
+import {
+  ChatMeta,
+  NEW_CHAT_TITLE,
+  deleteChatMessages,
+  loadChats,
+  newChatId,
+  saveChats,
+  titleFrom,
+} from '@/services/chatStore';
 import { ImpactView } from '@/components/ImpactView';
+import { GraphView } from '@/components/GraphView';
 import { RecentProjects } from '@/components/RecentProjects';
 import { SettingsView } from '@/components/SettingsView';
-import { apiService } from '@/services/api';
+import { apiService, ApiServiceError } from '@/services/api';
+import { buildFileTree } from '@/services/fileTree';
 import { 
   SAMPLE_PROJECT, 
   SAMPLE_FILE_TREE, 
   SAMPLE_PROJECT_STATS, 
-  SAMPLE_RECENT_PROJECTS 
+  SAMPLE_RECENT_PROJECTS
 } from '@/data/sampleCodebase';
+
+const ACTIVE_PROJECT_KEY = 'devmind.activeProjectId';
+const ACTIVE_CHAT_KEY = 'devmind.activeChatId';
+
+const STATUS: Record<BackendProject['status'], ProjectSummary['status']> = {
+  READY: 'indexed', UPLOADED: 'indexing', INDEXING: 'indexing', FAILED: 'error',
+};
+
+/** A project from GET /api/projects, in the shape the dashboard lists. */
+function toProjectSummary(p: BackendProject): ProjectSummary {
+  return {
+    id: p.projectId,
+    name: p.name,
+    description: p.errorMessage || 'Uploaded codebase archive processed by DevMind backend',
+    uploadedAt: p.createdAt ? p.createdAt.replace('T', ' ').slice(0, 16) : '',
+    fileCount: p.fileCount ?? 0,
+    totalSize: '',
+    status: STATUS[p.status] ?? 'indexed',
+    primaryLanguage: 'Codebase',
+    tags: [],
+  };
+}
+
+const EMPTY_STATS: ProjectStats = {
+  totalProjects: 0,
+  indexedFiles: 0,
+  aiQueriesAnswered: 0,
+  tokensProcessed: '0',
+  storageUsed: '0 KB',
+};
 import { 
-  BackendHealth, 
+  BackendHealth,
+  BackendProject,
+  ChatMessage,
   FileNode, 
   ProjectStats, 
   ProjectSummary, 
+  SourceFocus,
   ViewMode 
 } from '@/types';
 import { 
@@ -37,14 +83,20 @@ import {
 
 export default function Home() {
   const [currentView, setCurrentView] = useState<ViewMode>('dashboard');
-  const [activeProject, setActiveProject] = useState<ProjectSummary | null>(SAMPLE_PROJECT);
-  const [fileTree, setFileTree] = useState<FileNode | null>(SAMPLE_FILE_TREE);
-  const [isDemoData, setIsDemoData] = useState<boolean>(true);
-  const [stats, setStats] = useState<ProjectStats>(SAMPLE_PROJECT_STATS);
-  const [projects, setProjects] = useState<ProjectSummary[]>(SAMPLE_RECENT_PROJECTS);
+  // Start empty: only real uploads are shown. Sample data appears only after "Load Demo".
+  const [activeProject, setActiveProject] = useState<ProjectSummary | null>(null);
+  const [fileTree, setFileTree] = useState<FileNode | null>(null);
+  const [isDemoData, setIsDemoData] = useState<boolean>(false);
+  const [stats, setStats] = useState<ProjectStats>(EMPTY_STATS);
+  const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [chatInitialQuery, setChatInitialQuery] = useState<string>('');
   const [resetKey, setResetKey] = useState<number>(0);
   const [hasSelectedFile, setHasSelectedFile] = useState<boolean>(false);
+  const [sourceFocus, setSourceFocus] = useState<SourceFocus | null>(null);
+  // Saved chats (newest first) and the one shown in AI Assistant.
+  const [chats, setChats] = useState<ChatMeta[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [chatsLoaded, setChatsLoaded] = useState(false);
   
   const [backendHealth, setBackendHealth] = useState<BackendHealth>({
     connected: false,
@@ -61,6 +113,131 @@ export default function Home() {
     checkHealth();
   }, [checkHealth]);
 
+  /** Shows the uploaded project's real files in the explorer. */
+  const loadFileTree = async (project: ProjectSummary) => {
+    setFileTree(null);
+    try {
+      const { files } = await apiService.listFiles(project.id);
+      setFileTree(buildFileTree(project.name, files));
+    } catch {
+      setFileTree(null);
+    }
+  };
+
+  // After a page reload, show the projects the backend already has and reopen the
+  // project that was open before.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let backendProjects: BackendProject[];
+      try {
+        backendProjects = await apiService.listProjects();
+      } catch {
+        return; // backend offline: keep the empty start screen
+      }
+      if (cancelled || backendProjects.length === 0) return;
+      const restored = backendProjects
+        .map(toProjectSummary)
+        .sort((a, b) => (b.uploadedAt > a.uploadedAt ? 1 : -1));
+      setProjects(restored);
+      const savedChats = loadChats(Object.fromEntries(restored.map((p) => [p.id, p.name])));
+      setChats(savedChats);
+      setChatsLoaded(true);
+      const lastId = localStorage.getItem(ACTIVE_PROJECT_KEY);
+      const last = restored.find((p) => p.id === lastId);
+      if (last) {
+        await loadFileTree(last);
+        if (cancelled) return;
+        setActiveProject(last);
+        setIsDemoData(false);
+        const lastChatId = localStorage.getItem(ACTIVE_CHAT_KEY);
+        const lastChat =
+          savedChats.find((c) => c.id === lastChatId && c.projectId === last.id) ??
+          savedChats.find((c) => c.projectId === last.id);
+        if (lastChat) setActiveChatId(lastChat.id);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []); // runs once on page load
+
+  // Remember the open project so a reload can reopen it. It is only forgotten when the
+  // user clears it (handleClearProject), not during the empty first render after a reload.
+  useEffect(() => {
+    if (activeProject && !isDemoData) {
+      localStorage.setItem(ACTIVE_PROJECT_KEY, activeProject.id);
+    }
+  }, [activeProject, isDemoData]);
+
+  // Keep the chat list and the open chat saved.
+  useEffect(() => {
+    if (chatsLoaded) saveChats(chats);
+  }, [chats, chatsLoaded]);
+  useEffect(() => {
+    if (activeChatId) localStorage.setItem(ACTIVE_CHAT_KEY, activeChatId);
+  }, [activeChatId]);
+
+  /** Starts a chat about a project, reusing an unused "New chat" for it if there is one. */
+  const startChat = (project: ProjectSummary) => {
+    const unused = chats.find((c) => c.projectId === project.id && c.title === NEW_CHAT_TITLE);
+    if (unused) {
+      setActiveChatId(unused.id);
+      return;
+    }
+    const chat: ChatMeta = {
+      id: newChatId(),
+      title: NEW_CHAT_TITLE,
+      projectId: project.id,
+      projectName: project.name,
+      updatedAt: Date.now(),
+    };
+    setChats((prev) => [chat, ...prev]);
+    setActiveChatId(chat.id);
+  };
+
+  /** Makes sure the open chat is about this project: its latest chat, or a new one. */
+  const openChatFor = (project: ProjectSummary) => {
+    if (project.status === 'sample') return;
+    const current = chats.find((c) => c.id === activeChatId);
+    if (current?.projectId === project.id) return;
+    const latest = chats.find((c) => c.projectId === project.id);
+    if (latest) setActiveChatId(latest.id);
+    else startChat(project);
+  };
+
+  /** Called by AIChat after each save: names the chat after its first question. */
+  const handleMessagesSaved = useCallback((chatId: string, messages: ChatMessage[]) => {
+    if (!messages.some((m) => m.role === 'user')) return;
+    const title = titleFrom(messages);
+    setChats((prev) => {
+      const chat = prev.find((c) => c.id === chatId);
+      if (!chat) return prev;
+      if (chat.title === title && chat.messageCount === messages.length) return prev;
+      const updated = { ...chat, title, updatedAt: Date.now(), messageCount: messages.length };
+      return [updated, ...prev.filter((c) => c.id !== chatId)];
+    });
+  }, []);
+
+  const handleSelectChat = (chat: ChatMeta) => {
+    setActiveChatId(chat.id);
+    if (activeProject?.id !== chat.projectId) {
+      const project = projects.find((p) => p.id === chat.projectId);
+      if (project) selectProject(project);
+    }
+  };
+
+  const handleDeleteChat = (chat: ChatMeta) => {
+    deleteChatMessages(chat.id);
+    const rest = chats.filter((c) => c.id !== chat.id);
+    setChats(rest);
+    if (activeChatId === chat.id) {
+      const next = rest.find((c) => c.projectId === chat.projectId);
+      setActiveChatId(next ? next.id : null);
+      if (!next) localStorage.removeItem(ACTIVE_CHAT_KEY);
+    }
+  };
+
   const handleLoadDemo = () => {
     setActiveProject(SAMPLE_PROJECT);
     setFileTree(SAMPLE_FILE_TREE);
@@ -73,6 +250,7 @@ export default function Home() {
   };
 
   const handleClearProject = () => {
+    localStorage.removeItem(ACTIVE_PROJECT_KEY);
     setActiveProject(null);
     setFileTree(null);
     setIsDemoData(false);
@@ -81,27 +259,71 @@ export default function Home() {
     setResetKey((prev) => prev + 1);
   };
 
-  const handleProjectUploaded = (newProject: ProjectSummary) => {
+  const handleProjectUploaded = async (newProject: ProjectSummary) => {
+    // Load the files first, then switch view once, so the explorer never flashes empty.
+    await loadFileTree(newProject);
     setActiveProject(newProject);
     setProjects((prev) => [newProject, ...prev]);
     setIsDemoData(false);
     setHasSelectedFile(false);
-    // Switch to file explorer to show project structure
     setCurrentView('explorer');
   };
 
+  const handleDeleteProject = async (project: ProjectSummary) => {
+    try {
+      await apiService.deleteProject(project.id);
+    } catch (err) {
+      // Sample projects only exist in the browser, so the backend does not know them.
+      if (!(err instanceof ApiServiceError && err.statusCode === 404)) throw err;
+    }
+    const gone = chats.filter((c) => c.projectId === project.id);
+    gone.forEach((c) => deleteChatMessages(c.id));
+    setChats((prev) => prev.filter((c) => c.projectId !== project.id));
+    if (gone.some((c) => c.id === activeChatId)) setActiveChatId(null);
+    setProjects((prev) => prev.filter((p) => p.id !== project.id));
+    if (activeProject?.id === project.id) handleClearProject();
+  };
+
+  /** Opens a chat source such as "shop-demo/src/A.java:14-16" in File Explorer. */
+  const handleOpenSource = (source: string) => {
+    const match = source.match(/^(.*):(\d+)-(\d+)$/);
+    setSourceFocus({
+      path: match ? match[1] : source,
+      startLine: match ? Number(match[2]) : 0,
+      endLine: match ? Number(match[3]) : 0,
+      nonce: Date.now(),
+    });
+    setCurrentView('explorer');
+  };
+
+  const handleAskAboutProject = () => {
+    if (activeProject) openChatFor(activeProject);
+    setChatInitialQuery('');
+    setCurrentView('chat');
+  };
+
   const handleAskAboutFile = (filePath: string) => {
+    if (activeProject) openChatFor(activeProject);
     setChatInitialQuery(`Explain the logic and architecture of ${filePath}`);
     setCurrentView('chat');
   };
 
-  const handleSelectRecentProject = (project: ProjectSummary, targetView: 'explorer' | 'chat') => {
+  const handleSelectRecentProject = (project: ProjectSummary, targetView: 'explorer' | 'chat' | 'graph') => {
+    selectProject(project);
+    if (targetView === 'chat') openChatFor(project);
+    setCurrentView(targetView);
+  };
+
+  /** Opens a project (its files, and the project chats are asked about). */
+  const selectProject = (project: ProjectSummary) => {
     setActiveProject(project);
     if (project.id === SAMPLE_PROJECT.id) {
       setFileTree(SAMPLE_FILE_TREE);
       setIsDemoData(true);
+    } else if (project.status !== 'sample') {
+      setIsDemoData(false);
+      loadFileTree(project);
     }
-    setCurrentView(targetView);
   };
 
   return (
@@ -111,6 +333,7 @@ export default function Home() {
         currentView={currentView}
         onViewChange={(view) => {
           if (view !== 'chat') setChatInitialQuery('');
+          if (view === 'chat' && activeProject) openChatFor(activeProject);
           setCurrentView(view);
         }}
         backendHealth={backendHealth}
@@ -195,66 +418,70 @@ export default function Home() {
                 projects={projects}
                 onSelectProject={handleSelectRecentProject}
                 onLoadDemoProject={handleLoadDemo}
+                onDeleteProject={handleDeleteProject}
               />
             </div>
           )}
 
-          {/* VIEW: MY PROJECTS */}
-          {currentView === 'projects' && (
-            <div className="max-w-7xl mx-auto space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                    <FolderGit2 className="w-5 h-5 text-violet-400" />
-                    <span>My Indexed Repositories</span>
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Manage and inspect uploaded codebases indexed for AI vector retrieval
-                  </p>
-                </div>
-                <button
-                  onClick={handleLoadDemo}
-                  className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white transition-colors"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Reload Demo Repositories</span>
-                </button>
-              </div>
-
-              <RecentProjects
+          {/* VIEW: PROJECTS & FILES (project list + file explorer on one page) */}
+          {(currentView === 'explorer' || currentView === 'projects') && (
+            <div className="max-w-[1500px] mx-auto grid grid-cols-1 lg:grid-cols-[250px_1fr] gap-4 items-start">
+              <ProjectSwitcher
+                title="Projects"
                 projects={projects}
-                onSelectProject={handleSelectRecentProject}
-                onLoadDemoProject={handleLoadDemo}
+                activeProjectId={activeProject?.id ?? null}
+                onSelect={(project) => handleSelectRecentProject(project, 'explorer')}
+                onDelete={handleDeleteProject}
+                onUploadNew={() => setCurrentView('dashboard')}
               />
-            </div>
-          )}
-
-          {/* VIEW: FILE EXPLORER */}
-          {currentView === 'explorer' && (
-            <div className="max-w-7xl mx-auto space-y-4">
               <FileExplorer
-                key={`explorer-${resetKey}`}
+                key={`explorer-${resetKey}-${activeProject?.id ?? 'none'}-${sourceFocus?.nonce ?? 0}`}
                 resetSignal={resetKey}
+                focus={sourceFocus}
                 project={activeProject}
                 fileTree={fileTree}
                 isDemoData={isDemoData}
                 onAskAboutFile={handleAskAboutFile}
+                onAskAboutProject={handleAskAboutProject}
+                onViewGraph={() => setCurrentView('graph')}
                 onLoadDemoProject={handleLoadDemo}
               />
             </div>
           )}
 
           {/* VIEW: AI ASSISTANT CHAT */}
-          {currentView === 'chat' && (
-            <div className="max-w-5xl mx-auto">
+          {/* Kept mounted while hidden, so the conversation survives opening a cited
+              source in File Explorer. Each chat is saved and listed on the left. */}
+          {(
+            <div className={`max-w-[1400px] mx-auto grid grid-cols-1 lg:grid-cols-[250px_1fr] gap-4 items-start ${currentView === 'chat' ? '' : 'hidden'}`}>
+              <ChatList
+                chats={chats.filter((c) => c.title !== NEW_CHAT_TITLE || c.id === activeChatId)}
+                activeChatId={activeChatId}
+                onSelect={handleSelectChat}
+                onNewChat={() => activeProject && startChat(activeProject)}
+                onDelete={handleDeleteChat}
+                newChatProjectName={activeProject && !isDemoData ? activeProject.name : null}
+              />
               <AIChat
-                key={`chat-${resetKey}`}
+                key={`chat-${resetKey}-${activeChatId ?? 'none'}`}
                 resetSignal={resetKey}
                 activeProject={activeProject}
-                onSelectFile={(filePath) => {
-                  setCurrentView('explorer');
-                }}
+                chatId={activeChatId}
+                onSelectFile={handleOpenSource}
+                onMessagesSaved={handleMessagesSaved}
                 initialQuery={chatInitialQuery}
+              />
+            </div>
+          )}
+
+          {/* VIEW: WHOLE-PROJECT DEPENDENCY GRAPH */}
+          {currentView === 'graph' && (
+            <div className="max-w-[1500px] mx-auto">
+              <GraphView
+                project={isDemoData ? null : activeProject}
+                projects={projects}
+                onSelectProject={(project) => handleSelectRecentProject(project, 'graph')}
+                onOpenSource={handleOpenSource}
               />
             </div>
           )}

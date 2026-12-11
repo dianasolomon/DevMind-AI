@@ -16,7 +16,7 @@ import { apiService, ApiServiceError } from '@/services/api';
 import { ProjectSummary, UploadProgressState } from '@/types';
 
 interface UploadZoneProps {
-  onProjectUploaded: (project: ProjectSummary) => void;
+  onProjectUploaded: (project: ProjectSummary) => void | Promise<void>;
   onLoadDemoRequested: () => void;
   resetSignal?: number;
   onFileChange?: (hasFile: boolean) => void;
@@ -166,14 +166,6 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         }
       );
 
-      // Backend succeeded
-      setUploadState((prev) => ({
-        ...prev,
-        status: 'completed',
-        progress: 100,
-        uploadedProjectId: response.projectId,
-      }));
-
       const newProject: ProjectSummary = response.project || {
         id: response.projectId,
         name: uploadState.file.name.replace(/\.zip$/i, ''),
@@ -186,7 +178,14 @@ export const UploadZone: React.FC<UploadZoneProps> = ({
         tags: ['ZIP Ingested'],
       };
 
-      onProjectUploaded(newProject);
+      // Stay in the "uploading" state until the page has the files, then switch once.
+      await onProjectUploaded(newProject);
+      setUploadState((prev) => ({
+        ...prev,
+        status: 'completed',
+        progress: 100,
+        uploadedProjectId: response.projectId,
+      }));
     } catch (err: unknown) {
       const apiError = err as ApiServiceError;
       setUploadState((prev) => ({

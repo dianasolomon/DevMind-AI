@@ -21,13 +21,32 @@ import {
 import { apiService, ApiServiceError } from '@/services/api';
 import { ChatMessage, ProjectSummary } from '@/types';
 import { SAMPLE_QA_PRESETS } from '@/data/sampleCodebase';
+import MarkdownMessage from './MarkdownMessage';
+import { buildProjectQuestions } from '@/services/suggestedQuestions';
+import { loadMessages, messagesKey } from '@/services/chatStore';
 
 interface AIChatProps {
   activeProject: ProjectSummary | null;
   onSelectFile?: (filePath: string) => void;
+  /** The saved conversation to show. Null when no chat is open. */
+  chatId?: string | null;
+  /** Called after the conversation is saved, so the chat list can update its name. */
+  onMessagesSaved?: (chatId: string, messages: ChatMessage[]) => void;
   initialQuery?: string;
   resetSignal?: number;
 }
+
+const WELCOME_MESSAGE: ChatMessage = {
+  id: 'welcome',
+  role: 'assistant',
+  content: `Hello! I am **DevMind AI**, your codebase understanding assistant.
+
+Ask me questions about this repository's architectural structure, exported API endpoints, authentication flows, or module dependencies.`,
+  timestamp: 'Just now',
+};
+
+/** Most recent messages kept per project. */
+const MAX_SAVED_MESSAGES = 100;
 
 const SUGGESTED_QUESTIONS = [
   'Explain the project architecture.',
@@ -39,33 +58,58 @@ const SUGGESTED_QUESTIONS = [
 export const AIChat: React.FC<AIChatProps> = ({
   activeProject,
   onSelectFile,
+  chatId = null,
+  onMessagesSaved,
   initialQuery,
   resetSignal,
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'welcome',
-      role: 'assistant',
-      content: `Hello! I am **DevMind AI**, your codebase understanding assistant.
-      
-Ask me questions about this repository's architectural structure, exported API endpoints, authentication flows, or module dependencies.`,
-      timestamp: 'Just now',
-    },
-  ]);
+  // The conversation is saved in the browser under its chat id, so it survives
+  // reloads and can be reopened from the chat list.
+  const [messages, setMessages] = useState<ChatMessage[]>(() =>
+    (chatId && typeof window !== 'undefined' && loadMessages(chatId)) || [WELCOME_MESSAGE]
+  );
+  useEffect(() => {
+    if (!chatId) return;
+    try {
+      localStorage.setItem(messagesKey(chatId), JSON.stringify(messages.slice(-MAX_SAVED_MESSAGES)));
+    } catch {
+      // storage full or disabled: the conversation still works, it just is not saved
+    }
+    onMessagesSaved?.(chatId, messages);
+  }, [chatId, messages]); // eslint-disable-line react-hooks/exhaustive-deps
   const [inputValue, setInputValue] = useState(initialQuery || '');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  // Suggestions built from the open project's real classes; generic ones otherwise.
+  const [projectQuestions, setProjectQuestions] = useState<{ projectId: string; questions: string[] } | null>(null);
+  const activeProjectId = activeProject?.id;
+  useEffect(() => {
+    if (!activeProjectId) return;
+    let cancelled = false;
+    apiService
+      .searchEntities(activeProjectId, '')
+      .then((entities) => {
+        if (!cancelled) setProjectQuestions({ projectId: activeProjectId, questions: buildProjectQuestions(entities) });
+      })
+      .catch(() => {
+        // sample projects and projects still indexing have no graph yet
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeProjectId]);
+  const suggestedQuestions =
+    projectQuestions && projectQuestions.projectId === activeProjectId && projectQuestions.questions.length > 0
+      ? projectQuestions.questions
+      : SUGGESTED_QUESTIONS;
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
-  // Reset conversation when reset signal fires
-  useEffect(() => {
-    if (resetSignal) {
-      handleClearChat();
-    }
-  }, [resetSignal]);
+  // (A global reset re-mounts this component through its key, so no reset effect is
+  // needed here; one would also wipe the saved conversation on every mount.)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -285,9 +329,15 @@ To see the prototype in action, click any of the **Suggested Questions** below t
                 </div>
 
                 {/* Text Body */}
-                <div className="whitespace-pre-wrap font-sans text-xs sm:text-[13px] leading-relaxed">
-                  {msg.content}
-                </div>
+                {isAi ? (
+                  <div className="font-sans text-xs sm:text-[13px] leading-relaxed">
+                    <MarkdownMessage content={msg.content} />
+                  </div>
+                ) : (
+                  <div className="whitespace-pre-wrap font-sans text-xs sm:text-[13px] leading-relaxed">
+                    {msg.content}
+                  </div>
+                )}
 
                 {/* Referenced Source Files */}
                 {msg.relatedFiles && msg.relatedFiles.length > 0 && (
@@ -359,7 +409,7 @@ To see the prototype in action, click any of the **Suggested Questions** below t
           <span>Suggested Questions:</span>
         </div>
         <div className="flex flex-wrap gap-2">
-          {SUGGESTED_QUESTIONS.map((question, qIdx) => (
+          {suggestedQuestions.map((question, qIdx) => (
             <button
               key={qIdx}
               onClick={() => executeQuery(question)}

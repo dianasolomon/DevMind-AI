@@ -18,6 +18,7 @@ import java.util.function.Supplier;
  * REST controller for code change impact analysis.
  *
  * GET  /api/projects/{projectId}/entities?q=calc  – find functions and classes by name
+ * GET  /api/projects/{projectId}/graph            – the whole dependency graph
  * POST /api/projects/{projectId}/impact           – what could be affected by changing one
  */
 @RestController
@@ -39,6 +40,11 @@ public class ImpactController {
             @PathVariable("projectId") String projectId,
             @RequestParam(name = "q", defaultValue = "") String query) {
         return whenReady(projectId, () -> fastApiClient.searchEntities(projectId, query));
+    }
+
+    @GetMapping("/{projectId}/graph")
+    public ResponseEntity<?> getGraph(@PathVariable("projectId") String projectId) {
+        return whenReady(projectId, () -> fastApiClient.getGraph(projectId));
     }
 
     @PostMapping("/{projectId}/impact")

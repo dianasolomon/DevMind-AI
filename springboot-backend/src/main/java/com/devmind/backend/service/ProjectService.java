@@ -14,6 +14,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Comparator;
@@ -189,6 +190,38 @@ public class ProjectService {
         } catch (IOException e) {
             log.error("Error listing files for project {}: {}", projectId, e.getMessage());
             return List.of();
+        }
+    }
+
+    /** Largest file the explorer will show. */
+    private static final long MAX_PREVIEW_BYTES = 1024 * 1024;
+
+    /**
+     * Returns the text of one file inside the project's extraction folder.
+     *
+     * @param relativePath path as returned by {@link #listProjectFiles}
+     * @throws IllegalArgumentException if the path leaves the project folder, is not a
+     *                                  regular file, is too large or is not text
+     */
+    public String readProjectFile(String projectId, String relativePath) throws IOException {
+        Project project = findOrThrow(projectId);
+        Path root = Paths.get(project.getUploadPath()).toRealPath();
+        Path file = root.resolve(relativePath).normalize();
+
+        // Reject ../ escapes, absolute paths and symlinks that point outside the project.
+        if (!file.startsWith(root) || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)
+                || !file.toRealPath().startsWith(root)) {
+            throw new IllegalArgumentException("File not found in this project: " + relativePath);
+        }
+        if (Files.size(file) > MAX_PREVIEW_BYTES) {
+            throw new IllegalArgumentException("File is larger than 1 MB and cannot be previewed");
+        }
+        byte[] bytes = Files.readAllBytes(file);
+        try {
+            return java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            throw new IllegalArgumentException("Binary file, no text preview available");
         }
     }
 

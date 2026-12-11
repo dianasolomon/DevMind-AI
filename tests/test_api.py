@@ -105,3 +105,12 @@ def test_delete_removes_graph_and_vectors(indexed):
     assert indexed.delete("/projects/p1").status_code == 200
     assert search("p1", "invoice", score_threshold=0.0) == []
     assert indexed.post("/impact", json={"project_id": "p1", "question": QUESTION}).status_code == 404
+
+
+def test_whole_graph(indexed):
+    body = indexed.get("/projects/p1/graph").json()
+    ids = {n["id"] for n in body["nodes"]}
+    assert {"file", "class", "method"} <= {n["kind"] for n in body["nodes"]}
+    assert "code" not in body["nodes"][0]
+    assert body["edges"] and all(e["source_id"] in ids and e["target_id"] in ids for e in body["edges"])
+    assert indexed.get("/projects/nope/graph").status_code == 404
