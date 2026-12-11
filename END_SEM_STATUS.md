@@ -52,7 +52,7 @@ In rough order of importance for the final evaluation:
    5. Show the evaluation tables.
 5. **Commit and open a pull request.** Nothing from this work is committed yet. Suggested commits:
    chat and explorer improvements · dependency graph page and API · evaluation.
-6. **Upgrade Next.js** from 16.4.0 to 16.5.1 or later (16.4.0 has a published security vulnerability).
+6. ~~**Upgrade Next.js**~~ Done: Next.js 16.4.0 → 16.5.1 (security fix); `npm audit` reports 0 vulnerabilities.
 7. **Small clean-ups:**
    - The sidebar and Settings still say "Person 1: Frontend … for mid-term evaluation".
    - The local graph database still holds ~24 old test projects that no longer exist in the backend.

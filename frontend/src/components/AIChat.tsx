@@ -16,7 +16,6 @@ import {
   Check,
   Copy,
   Terminal,
-  Server
 } from 'lucide-react';
 import { apiService, ApiServiceError } from '@/services/api';
 import { ChatMessage, ProjectSummary } from '@/types';
@@ -451,13 +450,7 @@ To see the prototype in action, click any of the **Suggested Questions** below t
           </button>
         </div>
 
-        <div className="flex items-center justify-between text-[11px] text-slate-400 mt-2 px-1">
-          <span className="flex items-center gap-1">
-            <Server className="w-3 h-3 text-slate-400" />
-            API Route: <code className="text-slate-300 font-mono">POST /api/projects/:id/chat</code>
-          </span>
-          <span>Press Enter to send</span>
-        </div>
+
       </div>
     </div>
   );

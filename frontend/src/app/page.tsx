@@ -21,7 +21,6 @@ import {
 import { ImpactView } from '@/components/ImpactView';
 import { GraphView } from '@/components/GraphView';
 import { RecentProjects } from '@/components/RecentProjects';
-import { SettingsView } from '@/components/SettingsView';
 import { apiService, ApiServiceError } from '@/services/api';
 import { buildFileTree } from '@/services/fileTree';
 import { 
@@ -91,7 +90,7 @@ export default function Home() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [chatInitialQuery, setChatInitialQuery] = useState<string>('');
   const [resetKey, setResetKey] = useState<number>(0);
-  const [hasSelectedFile, setHasSelectedFile] = useState<boolean>(false);
+  const [, setHasSelectedFile] = useState<boolean>(false);
   const [sourceFocus, setSourceFocus] = useState<SourceFocus | null>(null);
   // Saved chats (newest first) and the one shown in AI Assistant.
   const [chats, setChats] = useState<ChatMeta[]>([]);
@@ -344,15 +343,7 @@ export default function Home() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#090d16]">
         {/* Top Navbar */}
-        <Header
-          currentView={currentView}
-          activeProject={activeProject}
-          backendHealth={backendHealth}
-          onLoadDemoProject={handleLoadDemo}
-          onClearProject={handleClearProject}
-          onOpenSettings={() => setCurrentView('settings')}
-          canReset={Boolean(activeProject || hasSelectedFile || isDemoData)}
-        />
+        <Header currentView={currentView} activeProject={activeProject} />
 
         {/* Scrollable View Container */}
         <main className="flex-1 overflow-y-auto p-6 md:p-8 space-y-6">
@@ -458,9 +449,12 @@ export default function Home() {
                 chats={chats.filter((c) => c.title !== NEW_CHAT_TITLE || c.id === activeChatId)}
                 activeChatId={activeChatId}
                 onSelect={handleSelectChat}
-                onNewChat={() => activeProject && startChat(activeProject)}
+                onNewChat={(project) => {
+                  if (activeProject?.id !== project.id) selectProject(project);
+                  startChat(project);
+                }}
                 onDelete={handleDeleteChat}
-                newChatProjectName={activeProject && !isDemoData ? activeProject.name : null}
+                projects={projects.filter((p) => p.status !== 'sample')}
               />
               <AIChat
                 key={`chat-${resetKey}-${activeChatId ?? 'none'}`}
@@ -493,13 +487,6 @@ export default function Home() {
             </div>
           )}
 
-          {/* VIEW: SETTINGS */}
-          {currentView === 'settings' && (
-            <SettingsView
-              backendHealth={backendHealth}
-              onRefreshHealth={checkHealth}
-            />
-          )}
         </main>
       </div>
     </div>

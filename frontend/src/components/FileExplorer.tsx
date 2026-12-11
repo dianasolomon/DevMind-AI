@@ -359,7 +359,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 lg:h-[calc(100vh-9.5rem)] lg:flex lg:flex-col">
       {/* Demo Banner Notification if displaying sample data */}
       {isDemoData && (
         <div className="px-3.5 py-2.5 rounded-lg bg-violet-950/40 border border-violet-800/50 flex items-center justify-between text-xs text-violet-300">
@@ -377,7 +377,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
       )}
 
       {/* Main Explorer Dual-Pane Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-h-[520px]">
+      <div className="grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] gap-4 min-h-[520px] lg:flex-1 lg:min-h-[420px]">
         {/* Left Pane: File Tree */}
         <div className="lg:col-span-4 rounded-xl bg-[#0d1322] border border-slate-800/90 flex flex-col h-full overflow-hidden shadow-sm">
           {/* Header & Search */}
@@ -437,7 +437,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
           </div>
 
           {/* Tree Scroll Area */}
-          <div className="flex-1 p-2 overflow-y-auto max-h-[600px] space-y-0.5">
+          <div className="flex-1 min-h-0 p-2 overflow-y-auto max-h-[600px] lg:max-h-none space-y-0.5">
             {filteredTree ? (
               renderTree(filteredTree)
             ) : (
@@ -510,7 +510,7 @@ export const FileExplorer: React.FC<FileExplorerProps> = ({
               </div>
 
               {/* Code Content View */}
-              <div className="flex-1 p-4 overflow-x-auto overflow-y-auto max-h-[580px] bg-[#090d16] font-mono text-xs leading-relaxed text-slate-300">
+              <div className="flex-1 min-h-0 p-4 overflow-x-auto overflow-y-auto max-h-[580px] lg:max-h-none bg-[#090d16] font-mono text-xs leading-relaxed text-slate-300">
                 <pre className="code-container">
                   {selectedFile.content ? (
                     selectedFile.content.split('\n').map((line, idx) => {

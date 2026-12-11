@@ -1,19 +1,15 @@
 'use client';
 
 import React from 'react';
-import { 
-  LayoutDashboard, 
-  FolderGit2, 
-  MessageSquareCode, 
-  Code2, 
-  Settings, 
-  Terminal, 
-  Cpu, 
-  Server,
+import {
+  LayoutDashboard,
+  FolderGit2,
+  MessageSquareCode,
+  Cpu,
   Workflow,
   Network,
-  ExternalLink,
-  ShieldAlert
+  WifiOff,
+  RotateCw,
 } from 'lucide-react';
 import { BackendHealth, ViewMode } from '@/types';
 
@@ -61,12 +57,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       id: 'impact' as ViewMode,
       label: 'Impact Analysis',
       icon: Workflow,
-      badge: null,
-    },
-    {
-      id: 'settings' as ViewMode,
-      label: 'Settings & API',
-      icon: Settings,
       badge: null,
     },
   ];
@@ -129,58 +119,27 @@ export const Sidebar: React.FC<SidebarProps> = ({
           );
         })}
 
-        {/* Quick evaluation helper info */}
-        <div className="pt-6 px-3">
-          <div className="rounded-lg bg-slate-900/90 border border-slate-800 p-3 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
-              <ShieldAlert className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-              <span>Project Scope</span>
-            </div>
-            <p className="text-[11px] text-slate-300 leading-relaxed">
-              <strong className="text-white">Person 1: Frontend</strong>. Real API service layer included with transparent offline demo states for mid-term evaluation.
-            </p>
-          </div>
-        </div>
       </nav>
 
-      {/* Backend Connection Status Footer */}
-      <div className="p-3 border-t border-slate-800/80 bg-[#0a0e1a]">
-        <div 
-          onClick={onRefreshHealth}
-          title="Click to re-ping backend endpoint"
-          className="cursor-pointer group rounded-lg bg-slate-900/60 hover:bg-slate-800/60 border border-slate-800/80 p-2.5 transition-colors"
-        >
-          <div className="flex items-center justify-between mb-1.5">
-            <div className="flex items-center gap-2">
-              <Server className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-xs font-medium text-slate-300">Backend API</span>
+      {/* Only shown when the app cannot reach its server, so the user knows why nothing loads. */}
+      {!backendHealth.connected && (
+        <div className="p-3 border-t border-slate-800/80">
+          <div className="rounded-lg bg-amber-950/40 border border-amber-800/50 p-2.5 space-y-1.5">
+            <div className="flex items-center gap-2 text-xs font-medium text-amber-300">
+              <WifiOff className="w-3.5 h-3.5 shrink-0" />
+              <span>Can&apos;t reach the server</span>
             </div>
-            <span className="flex items-center gap-1 text-[11px]">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  backendHealth.connected
-                    ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]'
-                    : 'bg-amber-400 animate-pulse'
-                }`}
-              />
-              <span className={backendHealth.connected ? 'text-emerald-400' : 'text-amber-400'}>
-                {backendHealth.connected ? 'Connected' : 'Standalone Demo'}
-              </span>
-            </span>
-          </div>
-
-          <div className="flex items-center justify-between text-[10px] text-slate-400">
-            <span className="truncate max-w-[140px] font-mono">{backendHealth.endpoint}</span>
-            <span className="text-slate-400 group-hover:text-slate-300">Ping</span>
+            <button
+              type="button"
+              onClick={onRefreshHealth}
+              className="flex items-center gap-1.5 text-[11px] text-amber-200/80 hover:text-amber-100"
+            >
+              <RotateCw className="w-3 h-3" />
+              <span>Try again</span>
+            </button>
           </div>
         </div>
-
-        {/* Developer attribution */}
-        <div className="mt-2.5 pt-2 border-t border-slate-800/50 flex items-center justify-between text-[11px] text-slate-400 px-1">
-          <span>DevMind AI Prototype</span>
-          <span className="font-mono text-[10px] text-violet-400">localhost:3000</span>
-        </div>
-      </div>
+      )}
     </aside>
   );
 };
